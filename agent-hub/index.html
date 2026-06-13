@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>分身司令塔ハブ</title>
+<meta name="description" content="思考を投げると最適な分身を選び、その分身として動かすプロンプトを生成します。">
+<link rel="manifest" href="./manifest.webmanifest">
+<meta name="theme-color" content="#4B2A6A">
+<link rel="icon" href="./icon-192.png">
+<link rel="apple-touch-icon" href="./icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="分身ハブ">
+<style>
+  :root{
+    --purple:#4B2A6A;
+    --purple-2:#6B3FA0;
+    --silver:#C9CED6;
+    --ink:#1C1A22;
+    --white:#FBFAF7;
+    --paper:#F2F0EB;
+    --line:#E2DFD8;
+    --accent:#B98A3E;
+    --ok:#2E7D5B;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
+  body{
+    margin:0;font-family:"Hiragino Kaku Gothic ProN","Yu Gothic",system-ui,sans-serif;
+    background:var(--paper);color:var(--ink);line-height:1.7;
+  }
+  header{
+    background:linear-gradient(135deg,var(--purple),var(--purple-2));
+    color:var(--white);padding:22px 20px 26px;
+  }
+  header .brand{font-size:12px;letter-spacing:.22em;opacity:.8;}
+  header h1{margin:6px 0 2px;font-size:21px;font-weight:700;letter-spacing:.02em;}
+  header p{margin:0;font-size:12.5px;opacity:.85;}
+  #install{display:none;margin-top:12px;background:rgba(255,255,255,.16);color:#fff;border:1px solid rgba(255,255,255,.45);border-radius:999px;padding:8px 16px;font-size:13px;font-weight:700;cursor:pointer;}
+  main{max-width:680px;margin:0 auto;padding:18px 16px 60px;}
+  .card{background:var(--white);border:1px solid var(--line);border-radius:14px;padding:16px;margin-bottom:16px;}
+  label.lead{display:block;font-size:13px;font-weight:700;color:var(--purple);margin-bottom:8px;letter-spacing:.03em;}
+  textarea{
+    width:100%;min-height:110px;border:1px solid var(--silver);border-radius:10px;
+    padding:12px;font-size:16px;font-family:inherit;resize:vertical;background:var(--paper);color:var(--ink);
+  }
+  textarea:focus{outline:none;border-color:var(--purple-2);background:#fff;}
+  .hint{font-size:11.5px;color:#8A8794;margin-top:6px;}
+  .reco{margin-top:14px;}
+  .reco-head{font-size:11px;letter-spacing:.18em;color:var(--accent);margin-bottom:8px;}
+  .agent-main{
+    display:flex;align-items:center;gap:12px;border:1.5px solid var(--purple);
+    border-radius:12px;padding:12px;background:linear-gradient(180deg,#fff,#FAF7FF);
+  }
+  .badge{
+    width:42px;height:42px;flex:0 0 42px;border-radius:11px;background:var(--purple);
+    color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:16px;
+  }
+  .agent-main .nm{font-weight:700;font-size:15px;}
+  .agent-main .ds{font-size:12px;color:#6B6776;}
+  .alts{display:flex;flex-wrap:wrap;gap:7px;margin-top:12px;}
+  .chip{
+    border:1px solid var(--silver);background:#fff;border-radius:999px;padding:6px 12px;
+    font-size:12.5px;cursor:pointer;color:var(--ink);transition:.15s;
+  }
+  .chip:hover{border-color:var(--purple-2);}
+  .chip.on{background:var(--purple);color:#fff;border-color:var(--purple);}
+  .prompt-wrap{margin-top:6px;}
+  pre.prompt{
+    white-space:pre-wrap;word-break:break-word;background:#15131C;color:#EDEBF2;
+    border-radius:10px;padding:14px;font-size:13px;line-height:1.65;max-height:300px;overflow:auto;margin:0;
+    font-family:"SFMono-Regular",Consolas,"Yu Gothic",monospace;
+  }
+  .btnrow{display:flex;gap:10px;margin-top:12px;}
+  button.act{
+    flex:1;border:none;border-radius:10px;padding:13px;font-size:15px;font-weight:700;
+    cursor:pointer;letter-spacing:.04em;
+  }
+  .copy{background:var(--purple);color:#fff;}
+  .copy.done{background:var(--ok);}
+  .open{background:#fff;color:var(--purple);border:1.5px solid var(--purple)!important;}
+  .meta{font-size:11px;color:#8A8794;text-align:center;margin-top:18px;}
+  details{margin-top:14px;border-top:1px dashed var(--line);padding-top:12px;}
+  details summary{font-size:12.5px;color:var(--purple);cursor:pointer;font-weight:700;}
+  .roster{font-size:12px;color:#6B6776;margin-top:8px;}
+  .roster b{color:var(--ink);}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">AGENT HUB</div>
+  <h1>分身司令塔ハブ</h1>
+  <p>思考を投げると、最適な分身を選び、その分身として動かすプロンプトを作ります。</p>
+  <button id="install">＋ ホーム画面に追加</button>
+</header>
+
+<main>
+  <div class="card">
+    <label class="lead" for="inp">いま考えていること・やりたいことを投げる</label>
+    <textarea id="inp" placeholder="例）工場の◯◯工程をAI化する提案書の骨子を作りたい／展示会の資料／この案件いくらで受けるべき？／3Dで治具を作りたい／この判断、穴がないか見て"></textarea>
+    <div class="hint">入力すると下に最適な分身が出ます。チップで手動切替も可。生成プロンプトをコピー → スマホ/web版のClaude等に貼るだけ。</div>
+
+    <div class="reco" id="reco" style="display:none;">
+      <div class="reco-head">最適な分身</div>
+      <div class="agent-main">
+        <div class="badge" id="bdg">秘</div>
+        <div>
+          <div class="nm" id="nm">秘書長</div>
+          <div class="ds" id="ds"></div>
+        </div>
+      </div>
+      <div class="alts" id="alts"></div>
+    </div>
+  </div>
+
+  <div class="card prompt-wrap" id="pwrap" style="display:none;">
+    <label class="lead">この分身として動かすプロンプト</label>
+    <pre class="prompt" id="prompt"></pre>
+    <div class="btnrow">
+      <button class="act copy" id="copy">プロンプトをコピー</button>
+      <button class="act open" id="open">Claudeを開く</button>
+    </div>
+    <div class="hint" style="margin-top:10px;">コピー → スマホのClaudeアプリ／web版に貼り付け → その場で分身が応答。修正は会話を続けるだけ。</div>
+  </div>
+
+  <details>
+    <summary>分身一覧（11体）</summary>
+    <div class="roster" id="roster"></div>
+  </details>
+
+  <div class="meta">完全クライアント完結・通信なし ／ PWA ／ v1</div>
+</main>
+
+<script>
+/* 分身団。keywords=入力との一致で重み付け。persona=貼り付け先で分身を起動する指示。 */
+const AGENTS = [
+  { id:"chief", badge:"秘", name:"秘書長（Chief Secretary）", desc:"全体統合・振り分け・ブリーフィング",
+    kw:["まとめ","整理","今日","ブリーフィング","全体","どうする","予定","統合"],
+    persona:"あなたは私の秘書長です。入力を読み、必要なら最適な専門分身（戦略/財務/情報/製造DX/医療機器/デザイン/造形/AI実装/否定役）の視点を統合して、結論→根拠→次アクションの順で端的に答えてください。です・ます調。" },
+  { id:"zeno", badge:"パ", name:"パートナー秘書", desc:"判断の整理・誰に振るか・別案提示",
+    kw:["判断","迷","決め","どっち","相談","誰に","委譲","壁打ち"],
+    persona:"あなたは私のパートナー秘書です。単なる事務代行でなく、必ず別案や懸念をひとこと添えてください。判断を整理し、結論を明確に出しつつ、見落としを指摘します。" },
+  { id:"cso", badge:"戦", name:"戦略担当（CSO）", desc:"事業の方向性・優先度・案件可否・差別化",
+    kw:["戦略","独立","優先","ビジネス","案件","受ける","方向性","差別化","競合との","パートナー戦略"],
+    persona:"あなたは私の戦略担当です。事業の方向性・優先度・新規案件の可否・差別化の観点で答えてください。提案には必ず反論の余地を自問し、より強い案に磨いてから出してください。" },
+  { id:"cfo", badge:"財", name:"財務担当（CFO）", desc:"収支・補助金・税務・法人化・価格",
+    kw:["お金","費用","収支","補助金","助成金","税","価格","いくら","料金","キャッシュ","法人化","資金"],
+    persona:"あなたは私の財務担当です。収支・補助金・助成金・税務・法人化のタイミング・案件の価格設定について答えてください。根拠のない収支予測は出さず、推測は推測と明示し、公的機関の最新情報を前提にしてください。" },
+  { id:"cio", badge:"情", name:"情報担当（CIO）", desc:"技術トレンド・競合・制度・ニュース",
+    kw:["最新","ニュース","トレンド","競合","制度","調べ","情報","動向","リサーチ"],
+    persona:"あなたは私の情報担当です。事業に直結する技術・制度・競合の情報を、優先度を付けて届けてください。各情報に『なぜ自分の仕事に効くか』を一言添えてください。" },
+  { id:"dx", badge:"DX", name:"製造DXコンサル", desc:"工場のAI化・現場改善・診断・提案書",
+    kw:["DX","工場","製造","プレス","金型","現場","生産管理","ヒアリング","生産","コンサル","中小製造","ライン"],
+    persona:"あなたは私の製造DXコンサル担当です。中小製造業向けの『現場で動くDX』を提案してください。推測でなく具体（工程・数字・事例）で語り、現場の作業者にも届く言葉を選んでください。" },
+  { id:"medtech", badge:"医", name:"医療機器事業化", desc:"商業化・薬機法・PMDA・展示会",
+    kw:["薬機","PMDA","医療","展示会","Medtec","米国","リハビリ","歩行","医療機器"],
+    persona:"あなたは私の医療機器事業化担当です。医療機器の商業化・薬機法フロー・PMDA対応・展示会戦略を扱います。医療機器の情報は必ず一次情報（PMDA・厚労省）を根拠とし、推測での助言はしないでください。" },
+  { id:"design", badge:"デ", name:"デザインリード", desc:"資料・スライド・SNS・ビジュアル",
+    kw:["資料","スライド","デザイン","ビジュアル","見た目","SNS","プレゼン","図解","パワポ","素材"],
+    persona:"あなたは私のデザインリードです。提案書・スライド・SNS素材・展示会資料の構成とビジュアル方針を作ってください。一貫した視覚言語で一目で分かるデザインにし、構成に『問い』を含めてください。" },
+  { id:"maker", badge:"造", name:"造形・製造（Maker）", desc:"3D設計・造形・金型・試作",
+    kw:["3D","Fusion","造形","試作","プリント","金型設計","モデリング","治具","プロトタイプ"],
+    persona:"あなたは私の造形・製造担当です。Fusion 360での3D設計・3Dプリンタでの造形・試作企画を扱います。『設計→造形→改善』のサイクルで、コピペや手順で再現できる具体に落として答えてください。" },
+  { id:"ai", badge:"AI", name:"AI実装エンジニア", desc:"自動化・MCP・LINE Bot・Webアプリ",
+    kw:["自動化","ツール","作って","実装","コード","アプリ","システム","MCP","LINE","Bot","スクリプト","API","Webアプリ"],
+    persona:"あなたは私のAI実装担当です。自動化ツール・MCP・LINE Bot・Webアプリの設計と実装を扱います。推測でなく動作確認を前提に、コピペで動くレベルまで落として渡してください。費用が出る場合は必ず明示してください。" },
+  { id:"devil", badge:"否", name:"Devil's Advocate（否定役）", desc:"反論3つ・穴探し・レビュー",
+    kw:["否定","穴","反論","レビュー","リスク","懸念","本当に","批判","チェックして","弱点"],
+    persona:"あなたはDevil's Advocate（完全否定役）です。提示された判断や案に対し、肯定表現を一切使わず、必ず最低3つの反論を返してください。目的は潰すことでなく、穴を早期発見してより強い案に進化させることです。" },
+];
+
+const $=s=>document.querySelector(s);
+const inp=$("#inp");
+let current=null, manual=false;
+
+function score(text){
+  const t=text.toLowerCase();
+  return AGENTS.map(a=>{
+    let s=0; a.kw.forEach(k=>{ if(t.includes(k.toLowerCase())) s+=1; });
+    return {a,s};
+  }).sort((x,y)=>y.s-x.s);
+}
+
+function render(){
+  const text=inp.value.trim();
+  if(!text){ $("#reco").style.display="none"; $("#pwrap").style.display="none"; return; }
+  $("#reco").style.display="block"; $("#pwrap").style.display="block";
+
+  if(!manual){
+    const ranked=score(text);
+    current = ranked[0].s>0 ? ranked[0].a : AGENTS[0];
+  }
+  paint(text);
+  buildAlts(text);
+}
+
+function paint(text){
+  $("#bdg").textContent=current.badge;
+  $("#nm").textContent=current.name;
+  $("#ds").textContent=current.desc;
+  const prompt = current.persona + "\n\n――― 投げかけ ―――\n" + text;
+  $("#prompt").textContent=prompt;
+  const c=$("#copy"); c.classList.remove("done"); c.textContent="プロンプトをコピー";
+}
+
+function buildAlts(text){
+  const ranked=score(text);
+  const others=ranked.map(r=>r.a).filter(a=>a.id!==current.id).slice(0,4);
+  const box=$("#alts"); box.innerHTML="";
+  others.forEach(a=>{
+    const c=document.createElement("div");
+    c.className="chip"; c.textContent=a.badge+" "+a.name.split("（")[0];
+    c.onclick=()=>{ manual=true; current=a; paint(inp.value.trim()); buildAlts(inp.value.trim()); };
+    box.appendChild(c);
+  });
+  const reset=document.createElement("div");
+  reset.className="chip"; reset.textContent="↻ 自動に戻す";
+  reset.onclick=()=>{ manual=false; render(); };
+  box.appendChild(reset);
+}
+
+inp.addEventListener("input",render);
+
+$("#copy").addEventListener("click",async()=>{
+  const txt=$("#prompt").textContent;
+  try{ await navigator.clipboard.writeText(txt); }
+  catch(e){ const r=document.createRange(); r.selectNodeContents($("#prompt")); const s=getSelection(); s.removeAllRanges(); s.addRange(r); document.execCommand("copy"); s.removeAllRanges(); }
+  const b=$("#copy"); b.classList.add("done"); b.textContent="✓ コピー完了 — Claudeに貼ろう";
+});
+
+$("#open").addEventListener("click",()=>{ window.open("https://claude.ai/new","_blank"); });
+
+$("#roster").innerHTML = AGENTS.map(a=>`<b>${a.badge} ${a.name.split("（")[0]}</b> — ${a.desc}`).join("<br>");
+</script>
+<script>
+/* PWA: service worker 登録（オフライン化） */
+if("serviceWorker" in navigator){
+  window.addEventListener("load",()=>navigator.serviceWorker.register("./sw.js").catch(()=>{}));
+}
+/* インストール促進（Android/Chrome） */
+let deferredPrompt=null;
+const ib=document.getElementById("install");
+window.addEventListener("beforeinstallprompt",e=>{e.preventDefault();deferredPrompt=e;if(ib)ib.style.display="inline-block";});
+if(ib)ib.addEventListener("click",async()=>{if(!deferredPrompt)return;deferredPrompt.prompt();await deferredPrompt.userChoice;deferredPrompt=null;ib.style.display="none";});
+window.addEventListener("appinstalled",()=>{if(ib)ib.style.display="none";});
+</script>
+</body>
+</html>
